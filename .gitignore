@@ -1,0 +1,19 @@
+# Go binaries and test artifacts
+/gomu
+/gomu.exe
+*.test
+*.out
+
+# Local configuration may contain credentials
+worlds.json
+
+# Environment files
+.env
+.env.*
+!.env.example
+
+# Editor and OS files
+.DS_Store
+.idea/
+.vscode/
+*.swp
