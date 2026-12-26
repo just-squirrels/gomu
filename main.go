@@ -28,8 +28,7 @@ func run(arguments []string, stdout, stderr io.Writer) int {
 	flags.SetOutput(stderr)
 	configPath := flags.String("config", "", "path to a JSON world configuration file")
 	selector := flags.String("world", "", "name of the world to select from the config file")
-	domain := flags.String("domain", "", "server hostname or IP address")
-	port := flags.Int("port", config.DefaultPort, "server TCP port")
+	host := flags.String("host", "", "server host in domain:port form")
 	useTLS := flags.Bool("ssl", false, "connect using TLS")
 	worldName := flags.String("world-name", "", "display name for a directly configured world")
 	character := flags.String("character", "", "character name, or configured character to select with --config")
@@ -61,7 +60,7 @@ func run(arguments []string, stdout, stderr io.Writer) int {
 	directSet := false
 	flags.Visit(func(current *flag.Flag) {
 		switch current.Name {
-		case "domain", "port", "ssl", "world-name", "password", "auto-login":
+		case "host", "ssl", "world-name", "password", "auto-login":
 			directSet = true
 		case "character":
 			directSet = *configPath == ""
@@ -69,7 +68,7 @@ func run(arguments []string, stdout, stderr io.Writer) int {
 	})
 	worlds, selected, err := config.Resolve(config.Options{
 		ConfigPath: *configPath, Selector: *selector, DirectSet: directSet,
-		Domain: *domain, WorldName: *worldName, Port: *port, SSL: *useTLS,
+		Host: *host, WorldName: *worldName, SSL: *useTLS,
 		Character: *character, Password: *password, AutoLogin: *autoLogin,
 	})
 	if err != nil {
@@ -94,7 +93,7 @@ func printUsage(writer io.Writer, flags *flag.FlagSet) {
 
 Usage:
   gomu --config worlds.json [--world NAME] [--character NAME]
-  gomu --domain HOST [--port PORT] [--ssl] [character options]
+  gomu --host DOMAIN:PORT [--ssl] [character options]
   gomu
 
 Character options:
@@ -110,21 +109,21 @@ sent automatically.
 
 JSON configuration:
   A single world can be written directly at the top level:
-    {"name":"My MUD","domain":"mud.example.org","port":4000,"ssl":false,
+    {"name":"My MUD","host":"mud.example.org:4000","ssl":false,
      "character":{"name":"Ada","password":"secret"},"auto_login":true}
 
   Multiple worlds and characters use worlds and characters arrays:
     {"worlds":[
-      {"name":"My MUD","domain":"mud.example.org","port":4000,
+      {"name":"My MUD","host":"mud.example.org:4000",
        "characters":[
          {"name":"Ada","password":"secret"},
          {"name":"Grace","password":"another-secret"}
        ],"auto_login":true},
-      {"name":"Secure MUSH","domain":"mush.example.org","port":4201,"ssl":true}
+      {"name":"Secure MUSH","host":"mush.example.org:4201","ssl":true}
     ]}
 
 Interactive commands:
-  /connect HOST [PORT] [--ssl]   /disconnect   /reconnect
+  /connect HOST [--ssl]          /disconnect   /reconnect
   /world [NAME]                  /character [NAME]
   /clear                         /help         /quit
 

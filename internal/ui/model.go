@@ -111,7 +111,7 @@ func New(ctx context.Context, worlds []config.World, selected *config.World, tim
 			model.output.WriteLocal(localStyle.Render(fmt.Sprintf("  %-20s %s%s", world.DisplayName(), world.Address(), tlsLabel(world))))
 		}
 	} else {
-		model.output.WriteLocal(localStyle.Render("Use /connect <domain> [port] [--ssl] to connect, or /help for help."))
+		model.output.WriteLocal(localStyle.Render("Use /connect <host> [--ssl] to connect, or /help for help."))
 	}
 	return model
 }

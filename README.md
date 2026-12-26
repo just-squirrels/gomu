@@ -26,20 +26,22 @@ Run `./gomu --help` for the complete command-line reference.
 Start without arguments and connect interactively:
 
 ```text
-/connect mud.example.org 4000
+/connect mud.example.org:4000
 ```
 
 Or provide the connection on the command line:
 
 ```sh
-./gomu --domain mud.example.org --port 4000
-./gomu --domain mush.example.org --port 4201 --ssl
+./gomu --host mud.example.org:4000
+./gomu --host mush.example.org:4201 --ssl
 ```
 
-The default port is `4000`. To send credentials immediately after connecting:
+Hosts use `domain:port` syntax. For IPv6 addresses, enclose the address in brackets, such as `[2001:db8::1]:4000`.
+
+To send credentials immediately after connecting:
 
 ```sh
-./gomu --domain mud.example.org --character Ada --password secret --auto-login
+./gomu --host mud.example.org:4000 --character Ada --password secret --auto-login
 ```
 
 Use `--world-name` to set the display name and `--timeout` to change the default 15-second connection timeout.
@@ -60,8 +62,7 @@ Example `worlds.json`:
   "worlds": [
     {
       "name": "My MUD",
-      "domain": "mud.example.org",
-      "port": 4000,
+      "host": "mud.example.org:4000",
       "characters": [
         { "name": "Ada", "password": "secret" },
         { "name": "Grace", "password": "another-secret" }
@@ -70,8 +71,7 @@ Example `worlds.json`:
     },
     {
       "name": "Secure MUSH",
-      "domain": "mush.example.org",
-      "port": 4201,
+      "host": "mush.example.org:4201",
       "ssl": true
     }
   ]
@@ -83,8 +83,7 @@ A single world can instead be placed directly at the top level:
 ```json
 {
   "name": "My MUD",
-  "domain": "mud.example.org",
-  "port": 4000,
+  "host": "mud.example.org:4000",
   "character": { "name": "Ada", "password": "secret" },
   "auto_login": true
 }
@@ -100,7 +99,7 @@ Text is sent to the connected server when you press Enter. Prefix text with `//`
 
 | Command | Action |
 | --- | --- |
-| `/connect HOST [PORT] [--ssl]` | Connect to a server |
+| `/connect HOST [--ssl]` | Connect to a server using `domain:port` |
 | `/disconnect` | Close the current connection |
 | `/reconnect` | Reconnect to the selected world |
 | `/world [NAME]` | List or select configured worlds |

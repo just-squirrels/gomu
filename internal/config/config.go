@@ -13,8 +13,6 @@ import (
 	"strings"
 )
 
-const DefaultPort = 4000
-
 type Character struct {
 	Name     string `json:"name"`
 	Password string `json:"password"`
@@ -22,8 +20,7 @@ type Character struct {
 
 type World struct {
 	Name       string      `json:"name"`
-	Domain     string      `json:"domain"`
-	Port       int         `json:"port"`
+	Host       string      `json:"host"`
 	SSL        bool        `json:"ssl"`
 	Character  Character   `json:"character"`
 	Characters []Character `json:"characters"`
@@ -31,7 +28,7 @@ type World struct {
 }
 
 func (w World) Address() string {
-	return net.JoinHostPort(w.Domain, strconv.Itoa(w.Port))
+	return w.Host
 }
 
 func (w World) DisplayName() string {
@@ -49,9 +46,8 @@ type Options struct {
 	ConfigPath string
 	Selector   string
 	DirectSet  bool
-	Domain     string
+	Host       string
 	WorldName  string
-	Port       int
 	SSL        bool
 	Character  string
 	Password   string
@@ -60,8 +56,7 @@ type Options struct {
 
 type fileWorld struct {
 	Name       string      `json:"name"`
-	Domain     string      `json:"domain"`
-	Port       int         `json:"port"`
+	Host       string      `json:"host"`
 	SSL        bool        `json:"ssl"`
 	Character  *Character  `json:"character"`
 	Characters []Character `json:"characters"`
@@ -72,8 +67,7 @@ type fileConfig struct {
 	Worlds     []fileWorld `json:"worlds"`
 	World      *fileWorld  `json:"world"`
 	Name       string      `json:"name"`
-	Domain     string      `json:"domain"`
-	Port       int         `json:"port"`
+	Host       string      `json:"host"`
 	SSL        bool        `json:"ssl"`
 	Character  Character   `json:"character"`
 	Characters []Character `json:"characters"`
@@ -100,17 +94,20 @@ func Resolve(opts Options) ([]World, *World, error) {
 	if opts.Selector != "" {
 		return nil, nil, errors.New("--world requires --config")
 	}
-	if opts.Domain == "" {
+	if opts.Host == "" {
 		if opts.DirectSet {
-			return nil, nil, errors.New("--domain is required when using individual connection flags")
+			return nil, nil, errors.New("--host is required when using individual connection flags")
 		}
 		return nil, nil, nil
 	}
 
+	host, err := NormalizeHost(opts.Host)
+	if err != nil {
+		return nil, nil, err
+	}
 	world := World{
 		Name:      strings.TrimSpace(opts.WorldName),
-		Domain:    strings.TrimSpace(opts.Domain),
-		Port:      opts.Port,
+		Host:      host,
 		SSL:       opts.SSL,
 		AutoLogin: opts.AutoLogin,
 		Character: Character{Name: strings.TrimSpace(opts.Character), Password: opts.Password},
@@ -149,7 +146,7 @@ func loadFile(path string) ([]World, error) {
 	if (raw.Character.Name != "" || raw.Character.Password != "") && raw.Characters != nil {
 		return nil, errors.New("top-level character and characters cannot be combined")
 	}
-	if (raw.World != nil || len(raw.Worlds) > 0) && (raw.Name != "" || raw.Domain != "" || raw.Port != 0 || raw.SSL) {
+	if (raw.World != nil || len(raw.Worlds) > 0) && (raw.Name != "" || raw.Host != "" || raw.SSL) {
 		return nil, errors.New("top-level connection fields cannot be combined with world or worlds")
 	}
 
@@ -161,7 +158,7 @@ func loadFile(path string) ([]World, error) {
 		entries = raw.Worlds
 	default:
 		entry := fileWorld{
-			Name: raw.Name, Domain: raw.Domain, Port: raw.Port, SSL: raw.SSL,
+			Name: raw.Name, Host: raw.Host, SSL: raw.SSL,
 			Characters: raw.Characters, AutoLogin: raw.AutoLogin,
 		}
 		if raw.Character.Name != "" || raw.Character.Password != "" {
@@ -195,15 +192,16 @@ func loadFile(path string) ([]World, error) {
 		if entry.AutoLogin != nil {
 			autoLogin = *entry.AutoLogin
 		}
+		host, err := NormalizeHost(entry.Host)
+		if err != nil {
+			return nil, fmt.Errorf("world %d: %w", i+1, err)
+		}
 		world := World{
-			Name: strings.TrimSpace(entry.Name), Domain: strings.TrimSpace(entry.Domain),
-			Port: entry.Port, SSL: entry.SSL, Characters: characters, AutoLogin: autoLogin,
+			Name: strings.TrimSpace(entry.Name), Host: host,
+			SSL: entry.SSL, Characters: characters, AutoLogin: autoLogin,
 		}
 		if len(world.Characters) == 1 {
 			world.Character = world.Characters[0]
-		}
-		if world.Port == 0 {
-			world.Port = DefaultPort
 		}
 		if err := validateWorld(world); err != nil {
 			return nil, fmt.Errorf("world %d: %w", i+1, err)
@@ -221,15 +219,31 @@ func loadFile(path string) ([]World, error) {
 	return worlds, nil
 }
 
+func NormalizeHost(host string) (string, error) {
+	host = strings.TrimSpace(host)
+	if host == "" {
+		return "", errors.New("host is required")
+	}
+	domain, portText, err := net.SplitHostPort(host)
+	if err != nil {
+		return "", fmt.Errorf("invalid host %q: expected domain:port", host)
+	}
+	if domain == "" {
+		return "", errors.New("host domain is required")
+	}
+	if strings.ContainsAny(domain, "\r\n\x00") {
+		return "", errors.New("host domain contains invalid characters")
+	}
+	port, err := strconv.Atoi(portText)
+	if err != nil || port < 1 || port > 65535 {
+		return "", fmt.Errorf("host port must be between 1 and 65535 (got %q)", portText)
+	}
+	return net.JoinHostPort(domain, strconv.Itoa(port)), nil
+}
+
 func validateWorld(world World) error {
-	if world.Domain == "" {
-		return errors.New("domain is required")
-	}
-	if strings.ContainsAny(world.Domain, "\r\n\x00") {
-		return errors.New("domain contains invalid characters")
-	}
-	if world.Port < 1 || world.Port > 65535 {
-		return fmt.Errorf("port must be between 1 and 65535 (got %d)", world.Port)
+	if _, err := NormalizeHost(world.Host); err != nil {
+		return err
 	}
 	seen := make(map[string]struct{})
 	for index, character := range world.Characters {

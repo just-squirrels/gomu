@@ -2,7 +2,6 @@ package ui
 
 import (
 	"fmt"
-	"strconv"
 	"strings"
 
 	"gomu/internal/config"
@@ -42,7 +41,7 @@ func (m *Model) runCommand(value string) (tea.Model, tea.Cmd) {
 		return m, nil
 	case "/reconnect":
 		if !m.hasWorld {
-			m.appendLocal(errorStyle.Render("No world selected. Use /connect <domain> [port] [--ssl]."), true)
+			m.appendLocal(errorStyle.Render("No world selected. Use /connect <host> [--ssl]."), true)
 			return m, nil
 		}
 		m.appendLocal(localStyle.Render("Reconnecting to "+m.world.Address()+"..."), true)
@@ -110,33 +109,29 @@ func (m *Model) connectionFromCommand(parts []string) (config.World, error) {
 		if m.hasWorld {
 			return m.world, nil
 		}
-		return config.World{}, fmt.Errorf("usage: /connect <domain> [port] [--ssl]")
+		return config.World{}, fmt.Errorf("usage: /connect <host> [--ssl]")
 	}
-	world := config.World{Domain: parts[1], Port: config.DefaultPort}
-	portSet := false
+	world := config.World{Host: parts[1]}
 	for _, argument := range parts[2:] {
 		switch argument {
 		case "--ssl", "ssl":
 			world.SSL = true
 		default:
-			if portSet {
-				return config.World{}, fmt.Errorf("usage: /connect <domain> [port] [--ssl]")
-			}
-			port, err := strconv.Atoi(argument)
-			if err != nil || port < 1 || port > 65535 {
-				return config.World{}, fmt.Errorf("invalid port %q: expected a number from 1 to 65535", argument)
-			}
-			world.Port = port
-			portSet = true
+			return config.World{}, fmt.Errorf("usage: /connect <host> [--ssl]")
 		}
 	}
+	host, err := config.NormalizeHost(world.Host)
+	if err != nil {
+		return config.World{}, err
+	}
+	world.Host = host
 	world.Name = world.Address()
 	return world, nil
 }
 
 func (m *Model) showWorlds() {
 	if len(m.worlds) == 0 {
-		m.appendLocal(localStyle.Render("No saved worlds. Use /connect <domain> [port] [--ssl]."), true)
+		m.appendLocal(localStyle.Render("No saved worlds. Use /connect <host> [--ssl]."), true)
 		return
 	}
 	var text strings.Builder
@@ -174,7 +169,7 @@ func (m *Model) showCharacters() {
 
 func (m *Model) showHelp() {
 	help := `Local commands:
-  /connect <domain> [port] [--ssl]  Connect to a server (default port 4000)
+  /connect <host> [--ssl]              Connect to a server using domain:port
   /disconnect                      Close the current connection
   /reconnect                       Reconnect to the selected world
   /world [name]                    List or select configured worlds

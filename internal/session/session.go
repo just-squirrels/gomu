@@ -41,9 +41,14 @@ func Dial(ctx context.Context, world config.World) (*Session, error) {
 		return nil, fmt.Errorf("connect to %s: %w", address, err)
 	}
 	if world.SSL {
+		serverName, _, err := net.SplitHostPort(address)
+		if err != nil {
+			_ = connection.Close()
+			return nil, fmt.Errorf("parse host %s: %w", address, err)
+		}
 		tlsConnection := tls.Client(connection, &tls.Config{
 			MinVersion: tls.VersionTLS12,
-			ServerName: world.Domain,
+			ServerName: serverName,
 		})
 		if err := tlsConnection.HandshakeContext(ctx); err != nil {
 			_ = connection.Close()
