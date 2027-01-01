@@ -49,16 +49,19 @@ type sessionEventMsg struct {
 }
 
 type Model struct {
-	ctx      context.Context
-	worlds   []config.World
-	world    config.World
-	hasWorld bool
-	timeout  time.Duration
+	ctx              context.Context
+	configPath       string
+	worlds           []config.World
+	globalHighlights []config.Highlight
+	world            config.World
+	hasWorld         bool
+	timeout          time.Duration
 
-	viewport viewport.Model
-	input    textinput.Model
-	spinner  spinner.Model
-	output   outputBuffer
+	viewport   viewport.Model
+	input      textinput.Model
+	spinner    spinner.Model
+	output     outputBuffer
+	highlights *highlighter
 
 	state         connectionState
 	session       *session.Session
@@ -75,7 +78,7 @@ type Model struct {
 	draft        string
 }
 
-func New(ctx context.Context, worlds []config.World, selected *config.World, timeout time.Duration) *Model {
+func New(ctx context.Context, settings config.Config, configPath string, selected *config.World, timeout time.Duration) *Model {
 	input := textinput.New()
 	input.Prompt = "› "
 	input.Placeholder = "Type a command, or /help for local commands"
@@ -89,13 +92,16 @@ func New(ctx context.Context, worlds []config.World, selected *config.World, tim
 	spin.Style = connectingStyle
 
 	model := &Model{
-		ctx: ctx, worlds: worlds, timeout: timeout,
+		ctx: ctx, configPath: configPath, worlds: settings.Worlds,
+		globalHighlights: settings.Highlights, timeout: timeout,
 		viewport: viewport.New(80, 18), input: input, spinner: spin,
 		state: disconnected, status: "not connected", historyIndex: 0,
 	}
+	model.highlights = newHighlighter(settings.Highlights)
 	if selected != nil {
 		model.world = *selected
 		model.hasWorld = true
+		model.highlights = newHighlighter(model.world.Highlights)
 	}
 	model.output.WriteLocal(localStyle.Render("Welcome to gomu."))
 	if model.hasWorld {
@@ -260,6 +266,10 @@ func (m *Model) handleSessionEvent(message sessionEventMsg) (tea.Model, tea.Cmd)
 }
 
 func (m *Model) connect(world config.World) tea.Cmd {
+	if world.Highlights == nil {
+		world.Highlights = m.globalHighlights
+	}
+	m.highlights = newHighlighter(world.Highlights)
 	if m.connectCancel != nil {
 		m.connectCancel()
 	}
@@ -360,7 +370,7 @@ func (m *Model) appendLocal(text string, follow bool) {
 
 func (m *Model) refreshOutput(follow bool) {
 	width := max(1, m.viewport.Width)
-	m.viewport.SetContent(ansi.Wrap(m.output.String(), width, ""))
+	m.viewport.SetContent(ansi.Wrap(m.output.Render(m.highlights), width, ""))
 	if follow {
 		m.viewport.GotoBottom()
 	}

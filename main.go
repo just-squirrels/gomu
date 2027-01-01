@@ -62,7 +62,7 @@ func run(arguments []string, stdout, stderr io.Writer) int {
 			directSet = true
 		}
 	})
-	worlds, selected, err := config.Resolve(config.Options{
+	loaded, selected, err := config.Resolve(config.Options{
 		ConfigPath: *configPath, Selector: *selector, Name: *name, DirectSet: directSet,
 		Host: *host, WorldName: *worldName, SSL: *useTLS,
 	})
@@ -73,7 +73,7 @@ func run(arguments []string, stdout, stderr io.Writer) int {
 
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
-	model := ui.New(ctx, worlds, selected, *timeout)
+	model := ui.New(ctx, loaded, *configPath, selected, *timeout)
 	defer model.Close()
 	program := tea.NewProgram(model, tea.WithAltScreen(), tea.WithMouseCellMotion(), tea.WithContext(ctx))
 	if _, err := program.Run(); err != nil {
@@ -106,10 +106,15 @@ JSON configuration:
       {"name":"Secure MUSH","host":"mush.example.org:4201","ssl":true}
     ]}
 
+Highlights can be set globally, on a world, or on a character:
+  "highlights":[{"pattern":"Ada","whole_line":false,
+                 "style":{"bold":true,"foreground":"pink"}}]
+Use /reload to apply configuration changes without reconnecting.
+
 Interactive commands:
   /connect HOST [--ssl]          /disconnect   /reconnect
-  /world [NAME]                  /clear
-  /help                          /quit
+  /reload                        /world [NAME]
+  /clear                         /help         /quit
 
 Flags:`)
 	flags.PrintDefaults()

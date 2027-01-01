@@ -46,6 +46,9 @@ func (m *Model) runCommand(value string) (tea.Model, tea.Cmd) {
 		}
 		m.appendLocal(localStyle.Render("Reconnecting to "+m.world.Address()+"..."), true)
 		return m, m.connect(m.world)
+	case "/reload":
+		m.reloadConfig()
+		return m, nil
 	case "/connect":
 		world, err := m.connectionFromCommand(parts)
 		if err != nil {
@@ -72,6 +75,41 @@ func (m *Model) runCommand(value string) (tea.Model, tea.Cmd) {
 		m.appendLocal(errorStyle.Render("Unknown local command "+parts[0]+". Use /help, or prefix text with // to send a leading slash."), true)
 		return m, nil
 	}
+}
+
+func (m *Model) reloadConfig() {
+	if m.configPath == "" {
+		m.appendLocal(errorStyle.Render("No configuration file loaded."), true)
+		return
+	}
+	selector := ""
+	name := ""
+	if m.hasWorld {
+		for _, world := range m.worlds {
+			if strings.EqualFold(world.DisplayName(), m.world.DisplayName()) {
+				selector = world.DisplayName()
+				name = m.world.Character.Name
+				break
+			}
+		}
+	}
+	loaded, selected, err := config.Resolve(config.Options{
+		ConfigPath: m.configPath, Selector: selector, Name: name,
+	})
+	if err != nil {
+		m.appendLocal(errorStyle.Render("Reload failed: "+err.Error()), true)
+		return
+	}
+	m.worlds = loaded.Worlds
+	m.globalHighlights = loaded.Highlights
+	m.highlights = newHighlighter(loaded.Highlights)
+	if selected != nil {
+		m.world = *selected
+		m.highlights = newHighlighter(m.world.Highlights)
+	} else if m.hasWorld {
+		m.world.Highlights = loaded.Highlights
+	}
+	m.appendLocal(successStyle.Render("Configuration reloaded."), true)
 }
 
 func (m *Model) connectionFromCommand(parts []string) (config.World, error) {
@@ -121,6 +159,7 @@ func (m *Model) showHelp() {
   /connect <host> [--ssl]              Connect to a server using domain:port
   /disconnect                      Close the current connection
   /reconnect                       Reconnect to the selected world
+  /reload                          Reload the configuration file
   /world [name]                    List or select configured worlds
   /clear                           Clear scrollback
   /quit                            Exit gomu

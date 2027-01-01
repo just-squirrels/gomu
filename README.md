@@ -54,12 +54,28 @@ Example `worlds.json`:
 
 ```json
 {
+  "highlights": [
+    {
+      "pattern": "^\\[Global\\]",
+      "style": { "bold": true },
+      "whole_line": true
+    }
+  ],
   "worlds": [
     {
       "name": "My MUD",
       "host": "mud.example.org:4000",
+      "highlights": [
+        { "pattern": "(?i)quest", "style": { "foreground": "yellow" } }
+      ],
       "characters": [
-        { "name": "Ada", "password": "secret" },
+        {
+          "name": "Ada",
+          "password": "secret",
+          "highlights": [
+            { "pattern": "\\bAda\\b", "style": { "bold": true, "foreground": "pink" } }
+          ]
+        },
         { "name": "Grace", "password": "another-secret" }
       ]
     },
@@ -88,6 +104,18 @@ Use `--name` to select a character from the chosen world. After connecting, gomu
 
 Configuration files store passwords in plain text; keep local credential-bearing files private.
 
+## Highlights
+
+Highlight rules can be set globally at the top level, on a world, or on a character. Rules are applied in that order. Character rules are active when the character is selected with `--name`.
+
+Each rule contains:
+
+- `pattern`: a Go regular expression matched against visible server text.
+- `style`: optional `bold`, `italic`, and `underline` booleans, plus `foreground` and `background` colors. Colors can be names such as `pink`, hex values such as `#ff79c6`, or terminal color numbers.
+- `whole_line`: when `true`, style the entire line if the pattern matches. The default is `false`, which styles every matching substring.
+
+Use `/reload` to reload the file and apply its current rules to existing scrollback without reconnecting.
+
 ## Interactive use
 
 Text is sent to the connected server when you press Enter. Prefix text with `//` to send a leading slash.
@@ -97,6 +125,7 @@ Text is sent to the connected server when you press Enter. Prefix text with `//`
 | `/connect HOST [--ssl]` | Connect to a server using `domain:port` |
 | `/disconnect` | Close the current connection |
 | `/reconnect` | Reconnect to the selected world |
+| `/reload` | Reload the configuration without reconnecting |
 | `/world [NAME]` | List or select configured worlds |
 | `/clear` | Clear scrollback |
 | `/help` | Show interactive help |

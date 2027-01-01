@@ -14,8 +14,14 @@ const (
 	outputOSCEscape
 )
 
+type outputSegment struct {
+	text   string
+	server bool
+}
+
 type outputBuffer struct {
-	text      string
+	segments  []outputSegment
+	length    int
 	mode      outputMode
 	sequence  []byte
 	pendingCR bool
@@ -84,41 +90,76 @@ func (b *outputBuffer) WriteServer(data []byte) {
 			}
 		}
 	}
-	b.text += cleaned.String()
+	b.append(cleaned.String(), true)
 	b.limit()
 }
 
 func (b *outputBuffer) WriteLocal(text string) {
-	if b.text != "" && !strings.HasSuffix(b.text, "\n") {
-		b.text += "\n"
+	if b.length > 0 && !strings.HasSuffix(b.segments[len(b.segments)-1].text, "\n") {
+		b.append("\n", b.segments[len(b.segments)-1].server)
 	}
-	b.text += text
-	if !strings.HasSuffix(b.text, "\n") {
-		b.text += "\n"
+	b.append(text, false)
+	if b.length == 0 || !strings.HasSuffix(b.segments[len(b.segments)-1].text, "\n") {
+		b.append("\n", false)
 	}
 	b.pendingCR = false
 	b.limit()
 }
 
 func (b *outputBuffer) Clear() {
-	b.text = ""
+	b.segments = nil
+	b.length = 0
 	b.sequence = nil
 	b.pendingCR = false
 	b.mode = outputText
 }
 
-func (b *outputBuffer) String() string {
-	return b.text
+func (b *outputBuffer) Render(highlights *highlighter) string {
+	var rendered strings.Builder
+	rendered.Grow(b.length)
+	for _, segment := range b.segments {
+		if segment.server && highlights != nil {
+			rendered.WriteString(highlights.Apply(segment.text))
+		} else {
+			rendered.WriteString(segment.text)
+		}
+	}
+	return rendered.String()
+}
+
+func (b *outputBuffer) append(text string, server bool) {
+	if text == "" {
+		return
+	}
+	if len(b.segments) > 0 && b.segments[len(b.segments)-1].server == server {
+		b.segments[len(b.segments)-1].text += text
+	} else {
+		b.segments = append(b.segments, outputSegment{text: text, server: server})
+	}
+	b.length += len(text)
 }
 
 func (b *outputBuffer) limit() {
-	if len(b.text) <= maxOutputBytes {
+	if b.length <= maxOutputBytes {
 		return
 	}
-	start := len(b.text) - maxOutputBytes
-	if newline := strings.IndexByte(b.text[start:], '\n'); newline >= 0 {
-		b.text = b.text[start+newline+1:]
-	} else {
-		b.text = b.text[start:]
+	start := b.length - maxOutputBytes
+	for len(b.segments) > 0 && start >= len(b.segments[0].text) {
+		start -= len(b.segments[0].text)
+		b.length -= len(b.segments[0].text)
+		b.segments = b.segments[1:]
+	}
+	if start == 0 {
+		return
+	}
+	segment := &b.segments[0]
+	cut := start
+	if newline := strings.IndexByte(segment.text[start:], '\n'); newline >= 0 {
+		cut = start + newline + 1
+	}
+	segment.text = segment.text[cut:]
+	b.length -= cut
+	if segment.text == "" {
+		b.segments = b.segments[1:]
 	}
 }
