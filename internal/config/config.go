@@ -13,18 +13,10 @@ import (
 	"strings"
 )
 
-type Character struct {
-	Name     string `json:"name"`
-	Password string `json:"password"`
-}
-
 type World struct {
-	Name       string      `json:"name"`
-	Host       string      `json:"host"`
-	SSL        bool        `json:"ssl"`
-	Character  Character   `json:"character"`
-	Characters []Character `json:"characters"`
-	AutoLogin  bool        `json:"auto_login"`
+	Name string `json:"name"`
+	Host string `json:"host"`
+	SSL  bool   `json:"ssl"`
 }
 
 func (w World) Address() string {
@@ -38,10 +30,6 @@ func (w World) DisplayName() string {
 	return w.Address()
 }
 
-func (w World) NeedsCharacter() bool {
-	return w.AutoLogin && w.Character.Name == "" && len(w.Characters) > 1
-}
-
 type Options struct {
 	ConfigPath string
 	Selector   string
@@ -49,29 +37,20 @@ type Options struct {
 	Host       string
 	WorldName  string
 	SSL        bool
-	Character  string
-	Password   string
-	AutoLogin  bool
 }
 
 type fileWorld struct {
-	Name       string      `json:"name"`
-	Host       string      `json:"host"`
-	SSL        bool        `json:"ssl"`
-	Character  *Character  `json:"character"`
-	Characters []Character `json:"characters"`
-	AutoLogin  *bool       `json:"auto_login"`
+	Name string `json:"name"`
+	Host string `json:"host"`
+	SSL  bool   `json:"ssl"`
 }
 
 type fileConfig struct {
-	Worlds     []fileWorld `json:"worlds"`
-	World      *fileWorld  `json:"world"`
-	Name       string      `json:"name"`
-	Host       string      `json:"host"`
-	SSL        bool        `json:"ssl"`
-	Character  Character   `json:"character"`
-	Characters []Character `json:"characters"`
-	AutoLogin  *bool       `json:"auto_login"`
+	Worlds []fileWorld `json:"worlds"`
+	World  *fileWorld  `json:"world"`
+	Name   string      `json:"name"`
+	Host   string      `json:"host"`
+	SSL    bool        `json:"ssl"`
 }
 
 func Resolve(opts Options) ([]World, *World, error) {
@@ -84,10 +63,6 @@ func Resolve(opts Options) ([]World, *World, error) {
 			return nil, nil, err
 		}
 		selected, err := selectWorld(worlds, opts.Selector)
-		if err != nil {
-			return nil, nil, err
-		}
-		selected, err = selectCharacter(worlds, selected, opts.Character)
 		return worlds, selected, err
 	}
 
@@ -106,14 +81,9 @@ func Resolve(opts Options) ([]World, *World, error) {
 		return nil, nil, err
 	}
 	world := World{
-		Name:      strings.TrimSpace(opts.WorldName),
-		Host:      host,
-		SSL:       opts.SSL,
-		AutoLogin: opts.AutoLogin,
-		Character: Character{Name: strings.TrimSpace(opts.Character), Password: opts.Password},
-	}
-	if world.Character.Name != "" || world.Character.Password != "" {
-		world.Characters = []Character{world.Character}
+		Name: strings.TrimSpace(opts.WorldName),
+		Host: host,
+		SSL:  opts.SSL,
 	}
 	if err := validateWorld(world); err != nil {
 		return nil, nil, err
@@ -143,9 +113,6 @@ func loadFile(path string) ([]World, error) {
 	if raw.World != nil && len(raw.Worlds) > 0 {
 		return nil, errors.New("config cannot contain both world and worlds")
 	}
-	if (raw.Character.Name != "" || raw.Character.Password != "") && raw.Characters != nil {
-		return nil, errors.New("top-level character and characters cannot be combined")
-	}
 	if (raw.World != nil || len(raw.Worlds) > 0) && (raw.Name != "" || raw.Host != "" || raw.SSL) {
 		return nil, errors.New("top-level connection fields cannot be combined with world or worlds")
 	}
@@ -157,51 +124,19 @@ func loadFile(path string) ([]World, error) {
 	case len(raw.Worlds) > 0:
 		entries = raw.Worlds
 	default:
-		entry := fileWorld{
-			Name: raw.Name, Host: raw.Host, SSL: raw.SSL,
-			Characters: raw.Characters, AutoLogin: raw.AutoLogin,
-		}
-		if raw.Character.Name != "" || raw.Character.Password != "" {
-			entry.Character = &raw.Character
-		}
-		entries = []fileWorld{entry}
+		entries = []fileWorld{{Name: raw.Name, Host: raw.Host, SSL: raw.SSL}}
 	}
 
 	worlds := make([]World, 0, len(entries))
 	seen := make(map[string]struct{})
 	for i, entry := range entries {
-		if entry.Character != nil && entry.Characters != nil {
-			return nil, fmt.Errorf("world %d: character and characters cannot be combined", i+1)
-		}
-		characters := raw.Characters
-		if raw.Character.Name != "" || raw.Character.Password != "" {
-			characters = []Character{raw.Character}
-		}
-		if entry.Character != nil {
-			characters = []Character{*entry.Character}
-		} else if entry.Characters != nil {
-			characters = entry.Characters
-		}
-		for index := range characters {
-			characters[index].Name = strings.TrimSpace(characters[index].Name)
-		}
-		autoLogin := false
-		if raw.AutoLogin != nil {
-			autoLogin = *raw.AutoLogin
-		}
-		if entry.AutoLogin != nil {
-			autoLogin = *entry.AutoLogin
-		}
 		host, err := NormalizeHost(entry.Host)
 		if err != nil {
 			return nil, fmt.Errorf("world %d: %w", i+1, err)
 		}
 		world := World{
 			Name: strings.TrimSpace(entry.Name), Host: host,
-			SSL: entry.SSL, Characters: characters, AutoLogin: autoLogin,
-		}
-		if len(world.Characters) == 1 {
-			world.Character = world.Characters[0]
+			SSL: entry.SSL,
 		}
 		if err := validateWorld(world); err != nil {
 			return nil, fmt.Errorf("world %d: %w", i+1, err)
@@ -242,31 +177,8 @@ func NormalizeHost(host string) (string, error) {
 }
 
 func validateWorld(world World) error {
-	if _, err := NormalizeHost(world.Host); err != nil {
-		return err
-	}
-	seen := make(map[string]struct{})
-	for index, character := range world.Characters {
-		if character.Name == "" {
-			return fmt.Errorf("character %d: name is required", index+1)
-		}
-		key := strings.ToLower(character.Name)
-		if _, exists := seen[key]; exists {
-			return fmt.Errorf("duplicate character name %q", character.Name)
-		}
-		seen[key] = struct{}{}
-	}
-	if world.AutoLogin && len(world.Characters) == 0 {
-		return fmt.Errorf("world %s: auto_login requires at least one character", world.DisplayName())
-	}
-	if world.AutoLogin {
-		for _, character := range world.Characters {
-			if character.Password == "" {
-				return fmt.Errorf("world %s: auto_login requires a password for character %s", world.DisplayName(), character.Name)
-			}
-		}
-	}
-	return nil
+	_, err := NormalizeHost(world.Host)
+	return err
 }
 
 func selectWorld(worlds []World, selector string) (*World, error) {
@@ -289,40 +201,4 @@ func selectWorld(worlds []World, selector string) (*World, error) {
 	}
 	sort.Strings(names)
 	return nil, fmt.Errorf("world %q not found (available: %s)", selector, strings.Join(names, ", "))
-}
-
-func selectCharacter(worlds []World, selected *World, selector string) (*World, error) {
-	selector = strings.TrimSpace(selector)
-	if selected == nil {
-		if selector != "" {
-			return nil, errors.New("--character requires --world when the config contains multiple worlds")
-		}
-		return nil, nil
-	}
-	if selector == "" {
-		return selected, nil
-	}
-	for _, character := range selected.Characters {
-		if strings.EqualFold(character.Name, selector) {
-			selected.Character = character
-			if err := validateWorld(*selected); err != nil {
-				return nil, err
-			}
-			for index := range worlds {
-				if strings.EqualFold(worlds[index].DisplayName(), selected.DisplayName()) {
-					worlds[index].Character = character
-				}
-			}
-			return selected, nil
-		}
-	}
-	if len(selected.Characters) == 0 {
-		return nil, fmt.Errorf("world %q has no configured characters", selected.DisplayName())
-	}
-	names := make([]string, 0, len(selected.Characters))
-	for _, character := range selected.Characters {
-		names = append(names, character.Name)
-	}
-	sort.Strings(names)
-	return nil, fmt.Errorf("character %q not found in world %s (available: %s)", selector, selected.DisplayName(), strings.Join(names, ", "))
 }

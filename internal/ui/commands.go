@@ -45,7 +45,7 @@ func (m *Model) runCommand(value string) (tea.Model, tea.Cmd) {
 			return m, nil
 		}
 		m.appendLocal(localStyle.Render("Reconnecting to "+m.world.Address()+"..."), true)
-		return m, m.connectWorld(m.world)
+		return m, m.connect(m.world)
 	case "/connect":
 		world, err := m.connectionFromCommand(parts)
 		if err != nil {
@@ -63,40 +63,10 @@ func (m *Model) runCommand(value string) (tea.Model, tea.Cmd) {
 		for _, world := range m.worlds {
 			if strings.EqualFold(world.DisplayName(), selector) {
 				m.appendLocal(localStyle.Render("Selecting "+world.DisplayName()+"..."), true)
-				return m, m.connectWorld(world)
+				return m, m.connect(world)
 			}
 		}
 		m.appendLocal(errorStyle.Render(fmt.Sprintf("World %q not found. Use /world to list configured worlds.", selector)), true)
-		return m, nil
-	case "/character", "/characters":
-		selector := strings.TrimSpace(value[len(parts[0]):])
-		if selector == "" {
-			m.showCharacters()
-			return m, nil
-		}
-		if !m.hasWorld {
-			m.appendLocal(errorStyle.Render("Select a world before selecting a character."), true)
-			return m, nil
-		}
-		for _, character := range m.world.Characters {
-			if strings.EqualFold(character.Name, selector) {
-				unchanged := m.world.Character.Name == character.Name
-				m.world.Character = character
-				for index := range m.worlds {
-					if strings.EqualFold(m.worlds[index].DisplayName(), m.world.DisplayName()) {
-						m.worlds[index].Character = character
-					}
-				}
-				m.status = "selected character " + character.Name
-				m.appendLocal(localStyle.Render("Selected character "+character.Name+"."), true)
-				if m.world.AutoLogin && !(unchanged && m.state == connected) {
-					m.appendLocal(localStyle.Render("Connecting as "+character.Name+"..."), true)
-					return m, m.connect(m.world)
-				}
-				return m, nil
-			}
-		}
-		m.appendLocal(errorStyle.Render(fmt.Sprintf("Character %q not found. Use /character to list configured characters.", selector)), true)
 		return m, nil
 	default:
 		m.appendLocal(errorStyle.Render("Unknown local command "+parts[0]+". Use /help, or prefix text with // to send a leading slash."), true)
@@ -146,34 +116,12 @@ func (m *Model) showWorlds() {
 	m.appendLocal(localStyle.Render(text.String()), true)
 }
 
-func (m *Model) showCharacters() {
-	if !m.hasWorld {
-		m.appendLocal(localStyle.Render("No world selected."), true)
-		return
-	}
-	if len(m.world.Characters) == 0 {
-		m.appendLocal(localStyle.Render("No configured characters for "+m.world.DisplayName()+"."), true)
-		return
-	}
-	var text strings.Builder
-	text.WriteString("Characters for " + m.world.DisplayName() + ":")
-	for _, character := range m.world.Characters {
-		marker := "  "
-		if m.world.Character.Name == character.Name {
-			marker = "* "
-		}
-		fmt.Fprintf(&text, "\n%s%s", marker, character.Name)
-	}
-	m.appendLocal(localStyle.Render(text.String()), true)
-}
-
 func (m *Model) showHelp() {
 	help := `Local commands:
   /connect <host> [--ssl]              Connect to a server using domain:port
   /disconnect                      Close the current connection
   /reconnect                       Reconnect to the selected world
   /world [name]                    List or select configured worlds
-  /character [name]                List or select characters for this world
   /clear                           Clear scrollback
   /quit                            Exit gomu
   //text                           Send text beginning with a slash

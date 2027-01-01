@@ -31,9 +31,6 @@ func run(arguments []string, stdout, stderr io.Writer) int {
 	host := flags.String("host", "", "server host in domain:port form")
 	useTLS := flags.Bool("ssl", false, "connect using TLS")
 	worldName := flags.String("world-name", "", "display name for a directly configured world")
-	character := flags.String("character", "", "character name, or configured character to select with --config")
-	password := flags.String("password", "", "character password")
-	autoLogin := flags.Bool("auto-login", false, "send the configured character name and password after connecting")
 	timeout := flags.Duration("timeout", 15*time.Second, "connection timeout")
 	showVersion := flags.Bool("version", false, "print version and exit")
 	flags.Usage = func() { printUsage(stderr, flags) }
@@ -60,16 +57,13 @@ func run(arguments []string, stdout, stderr io.Writer) int {
 	directSet := false
 	flags.Visit(func(current *flag.Flag) {
 		switch current.Name {
-		case "host", "ssl", "world-name", "password", "auto-login":
+		case "host", "ssl", "world-name":
 			directSet = true
-		case "character":
-			directSet = *configPath == ""
 		}
 	})
 	worlds, selected, err := config.Resolve(config.Options{
 		ConfigPath: *configPath, Selector: *selector, DirectSet: directSet,
 		Host: *host, WorldName: *worldName, SSL: *useTLS,
-		Character: *character, Password: *password, AutoLogin: *autoLogin,
 	})
 	if err != nil {
 		fmt.Fprintln(stderr, "gomu: "+err.Error())
@@ -92,40 +86,24 @@ func printUsage(writer io.Writer, flags *flag.FlagSet) {
 	fmt.Fprintln(writer, `gomu - a terminal client for MUCK, MUSH, MUD, and other MU* servers
 
 Usage:
-  gomu --config worlds.json [--world NAME] [--character NAME]
-  gomu --host DOMAIN:PORT [--ssl] [character options]
+  gomu --config worlds.json [--world NAME]
+  gomu --host DOMAIN:PORT [--ssl] [--world-name NAME]
   gomu
-
-Character options:
-  --character NAME --password PASSWORD [--auto-login]
-
-With --config, --character selects a character from the world's characters
-array. A single configured character is selected automatically.
-
-Auto-login sends the selected character name and password as two lines
-immediately after connecting. If several characters are available, select
-one with --character or /character. Without auto-login, no credentials are
-sent automatically.
 
 JSON configuration:
   A single world can be written directly at the top level:
-    {"name":"My MUD","host":"mud.example.org:4000","ssl":false,
-     "character":{"name":"Ada","password":"secret"},"auto_login":true}
+    {"name":"My MUD","host":"mud.example.org:4000","ssl":false}
 
-  Multiple worlds and characters use worlds and characters arrays:
+  Multiple worlds use a worlds array:
     {"worlds":[
-      {"name":"My MUD","host":"mud.example.org:4000",
-       "characters":[
-         {"name":"Ada","password":"secret"},
-         {"name":"Grace","password":"another-secret"}
-       ],"auto_login":true},
+      {"name":"My MUD","host":"mud.example.org:4000"},
       {"name":"Secure MUSH","host":"mush.example.org:4201","ssl":true}
     ]}
 
 Interactive commands:
   /connect HOST [--ssl]          /disconnect   /reconnect
-  /world [NAME]                  /character [NAME]
-  /clear                         /help         /quit
+  /world [NAME]                  /clear
+  /help                          /quit
 
 Flags:`)
 	flags.PrintDefaults()

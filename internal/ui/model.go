@@ -98,12 +98,7 @@ func New(ctx context.Context, worlds []config.World, selected *config.World, tim
 		model.hasWorld = true
 	}
 	model.output.WriteLocal(localStyle.Render("Welcome to gomu."))
-	if model.hasWorld && model.world.NeedsCharacter() {
-		model.output.WriteLocal(localStyle.Render("Choose a character for " + model.world.DisplayName() + " with /character <name>:"))
-		for _, character := range model.world.Characters {
-			model.output.WriteLocal(localStyle.Render("  " + character.Name))
-		}
-	} else if model.hasWorld {
+	if model.hasWorld {
 		model.output.WriteLocal(localStyle.Render(fmt.Sprintf("Connecting to %s (%s).", model.world.DisplayName(), model.world.Address())))
 	} else if len(model.worlds) > 0 {
 		model.output.WriteLocal(localStyle.Render("Choose a configured world with /world <name>:"))
@@ -118,7 +113,7 @@ func New(ctx context.Context, worlds []config.World, selected *config.World, tim
 
 func (m *Model) Init() tea.Cmd {
 	commands := []tea.Cmd{textinput.Blink}
-	if m.hasWorld && !m.world.NeedsCharacter() {
+	if m.hasWorld {
 		commands = append(commands, m.connect(m.world))
 	}
 	return tea.Batch(commands...)
@@ -228,15 +223,6 @@ func (m *Model) handleConnected(message connectedMsg) (tea.Model, tea.Cmd) {
 	m.state = connected
 	m.status = "connected to " + message.world.Address()
 	m.appendLocal(successStyle.Render("Connected to "+message.world.Address()+"."), true)
-	if message.world.AutoLogin && message.world.Character.Name != "" {
-		if err := m.session.Send(message.world.Character.Name); err != nil {
-			m.appendLocal(errorStyle.Render("Automatic login failed: "+err.Error()), true)
-		} else if err := m.session.Send(message.world.Character.Password); err != nil {
-			m.appendLocal(errorStyle.Render("Automatic login failed: "+err.Error()), true)
-		} else {
-			m.appendLocal(localStyle.Render("Automatic login sent for "+message.world.Character.Name+"."), true)
-		}
-	}
 	return m, waitForSession(message.id, message.session)
 }
 
@@ -281,28 +267,6 @@ func (m *Model) connect(world config.World) tea.Cmd {
 	ctx, cancel := context.WithTimeout(m.ctx, m.timeout)
 	m.connectCancel = cancel
 	return tea.Batch(dial(ctx, m.connectionID, world), m.spinner.Tick)
-}
-
-func (m *Model) connectWorld(world config.World) tea.Cmd {
-	if !world.NeedsCharacter() {
-		return m.connect(world)
-	}
-	if m.connectCancel != nil {
-		m.connectCancel()
-		m.connectCancel = nil
-	}
-	if m.session != nil {
-		m.session.Close()
-		m.session = nil
-	}
-	m.connectionID++
-	m.world = world
-	m.hasWorld = true
-	m.state = disconnected
-	m.status = "select a character"
-	m.appendLocal(localStyle.Render("Choose a character for "+world.DisplayName()+" with /character <name>:"), true)
-	m.showCharacters()
-	return nil
 }
 
 func dial(ctx context.Context, id int, world config.World) tea.Cmd {
@@ -409,9 +373,6 @@ func (m *Model) View() string {
 	worldName := "no world"
 	if m.hasWorld {
 		worldName = m.world.DisplayName()
-		if m.world.Character.Name != "" {
-			worldName += " · " + m.world.Character.Name
-		}
 	}
 	left := titleStyle.Render(" GOMU ") + " " + worldStyle.Render(worldName)
 	stateText := m.state.String()
