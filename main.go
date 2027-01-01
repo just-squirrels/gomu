@@ -28,6 +28,7 @@ func run(arguments []string, stdout, stderr io.Writer) int {
 	flags.SetOutput(stderr)
 	configPath := flags.String("config", "", "path to a JSON world configuration file")
 	selector := flags.String("world", "", "name of the world to select from the config file")
+	name := flags.String("name", "", "configured character to log in as")
 	host := flags.String("host", "", "server host in domain:port form")
 	useTLS := flags.Bool("ssl", false, "connect using TLS")
 	worldName := flags.String("world-name", "", "display name for a directly configured world")
@@ -62,7 +63,7 @@ func run(arguments []string, stdout, stderr io.Writer) int {
 		}
 	})
 	worlds, selected, err := config.Resolve(config.Options{
-		ConfigPath: *configPath, Selector: *selector, DirectSet: directSet,
+		ConfigPath: *configPath, Selector: *selector, Name: *name, DirectSet: directSet,
 		Host: *host, WorldName: *worldName, SSL: *useTLS,
 	})
 	if err != nil {
@@ -86,17 +87,22 @@ func printUsage(writer io.Writer, flags *flag.FlagSet) {
 	fmt.Fprintln(writer, `gomu - a terminal client for MUCK, MUSH, MUD, and other MU* servers
 
 Usage:
-  gomu --config worlds.json [--world NAME]
+  gomu --config worlds.json [--world NAME] [--name CHARACTER]
   gomu --host DOMAIN:PORT [--ssl] [--world-name NAME]
   gomu
 
+With --config, --name selects a character from the world's characters array.
+After connecting, gomu sends "connect NAME PASSWORD" as one line.
+
 JSON configuration:
   A single world can be written directly at the top level:
-    {"name":"My MUD","host":"mud.example.org:4000","ssl":false}
+    {"name":"My MUD","host":"mud.example.org:4000","ssl":false,
+     "characters":[{"name":"Ada","password":"secret"}]}
 
   Multiple worlds use a worlds array:
     {"worlds":[
-      {"name":"My MUD","host":"mud.example.org:4000"},
+      {"name":"My MUD","host":"mud.example.org:4000",
+       "characters":[{"name":"Ada","password":"secret"}]},
       {"name":"Secure MUSH","host":"mush.example.org:4201","ssl":true}
     ]}
 

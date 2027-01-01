@@ -223,6 +223,14 @@ func (m *Model) handleConnected(message connectedMsg) (tea.Model, tea.Cmd) {
 	m.state = connected
 	m.status = "connected to " + message.world.Address()
 	m.appendLocal(successStyle.Render("Connected to "+message.world.Address()+"."), true)
+	if message.world.Character.Name != "" {
+		login := fmt.Sprintf("connect %s %s", message.world.Character.Name, message.world.Character.Password)
+		if err := m.session.Send(login); err != nil {
+			m.appendLocal(errorStyle.Render("Login failed: "+err.Error()), true)
+		} else {
+			m.appendLocal(localStyle.Render("Login sent for "+message.world.Character.Name+"."), true)
+		}
+	}
 	return m, waitForSession(message.id, message.session)
 }
 

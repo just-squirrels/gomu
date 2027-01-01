@@ -1,6 +1,6 @@
 # gomu
 
-`gomu` is a terminal client for MUCK, MUSH, MUD, and other MU* servers. It provides a full-screen interface built with Bubble Tea, with TLS connections, saved worlds, command history, and scrollback.
+`gomu` is a terminal client for MUCK, MUSH, MUD, and other MU* servers. It provides a full-screen interface built with Bubble Tea, with TLS connections, saved worlds and characters, command history, and scrollback.
 
 ## Requirements
 
@@ -47,6 +47,7 @@ Load one or more worlds from a JSON file:
 ```sh
 ./gomu --config worlds.json
 ./gomu --config worlds.json --world "My MUD"
+./gomu --config worlds.json --world "My MUD" --name Ada
 ```
 
 Example `worlds.json`:
@@ -56,7 +57,11 @@ Example `worlds.json`:
   "worlds": [
     {
       "name": "My MUD",
-      "host": "mud.example.org:4000"
+      "host": "mud.example.org:4000",
+      "characters": [
+        { "name": "Ada", "password": "secret" },
+        { "name": "Grace", "password": "another-secret" }
+      ]
     },
     {
       "name": "Secure MUSH",
@@ -72,9 +77,16 @@ A single world can instead be placed directly at the top level:
 ```json
 {
   "name": "My MUD",
-  "host": "mud.example.org:4000"
+  "host": "mud.example.org:4000",
+  "characters": [
+    { "name": "Ada", "password": "secret" }
+  ]
 }
 ```
+
+Use `--name` to select a character from the chosen world. After connecting, gomu sends `connect NAME PASSWORD` as one line. Without `--name`, no login is sent.
+
+Configuration files store passwords in plain text; keep local credential-bearing files private.
 
 ## Interactive use
 
